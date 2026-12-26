@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fake CC Generator (Test Data)</title>
+<style>
+  :root { --bg:#0e0f13; --card:#171922; --line:#262936; --fg:#e8eaf0; --mut:#8b90a3; --acc:#6c5ce7; --acc2:#00d2a0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  p.sub { color: var(--mut); font-size: 12px; margin: 0 0 18px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  label { display:flex; flex-direction:column; gap:5px; font-size:11px; color:var(--mut); flex:1 1 120px; }
+  select, input, button, textarea { font-family: inherit; font-size: 13px; }
+  select, input { background:#0f1118; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:9px 10px; outline:none; }
+  select:focus, input:focus { border-color: var(--acc); }
+  button { background: var(--acc); color:#fff; border:0; border-radius:8px; padding:10px 16px; cursor:pointer; font-weight:600; }
+  button.ghost { background:#1e2130; color:var(--fg); border:1px solid var(--line); }
+  button:active { transform: translateY(1px); }
+  .actions { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+  textarea { width:100%; min-height:320px; background:#0b0c11; color:#c9f7e8; border:1px solid var(--line); border-radius:10px; padding:12px; resize:vertical; line-height:1.65; white-space:pre; }
+  .stat { font-size:12px; color:var(--mut); margin-top:8px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; background:#1e2130; color:var(--acc2); font-size:11px; margin-left:6px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--acc2); color:#04110c; padding:9px 16px; border-radius:999px; font-size:12px; font-weight:700; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fake CC Generator <span class="badge">test data</span></h1>
+  <p class="sub">Luhn-valid numbers + expiry + CVV + name + address. Jalan offline, gak ada data dikirim ke mana-mana.</p>
+
+  <div class="panel">
+    <div class="row">
+      <label>Jenis Kartu
+        <select id="type">
+          <option value="all">Random (semua)</option>
+          <option value="visa">Visa</option>
+          <option value="mastercard">Mastercard</option>
+          <option value="amex">Amex</option>
+          <option value="discover">Discover</option>
+          <option value="jcb">JCB</option>
+        </select>
+      </label>
+      <label>Jumlah
+        <input id="count" type="number" value="10" min="1" max="500">
+      </label>
+      <label>BIN (opsional)
+        <input id="bin" type="text" placeholder="mis. 414720" maxlength="8">
+      </label>
+      <label>Format
+        <select id="format">
+          <option value="pipe">number | MM/YY | CVV | Name | Address</option>
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
+        </select>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="gen">Generate</button>
+      <button id="copy" class="ghost">Copy Semua</button>
+      <button id="clear" class="ghost">Bersihkan</button>
+    </div>
+    <div class="stat" id="stat">Belum ada data.</div>
+  </div>
+
+  <div class="panel">
+    <textarea id="out" spellcheck="false" placeholder="Hasil muncul di sini..."></textarea>
+  </div>
+</div>
+<div class="toast" id="toast">Tersalin</div>
+
+<script>
+const BINS = {
+  visa: ["4","4024","4532","4539","4716","4916","4929","4485"],
+  mastercard: ["51","52","53","54","55","2221","2222","2223","2720"],
+  amex: ["34","37"],
+  discover: ["6011","644","65"],
+  jcb: ["3528","3530","3561","3580"]
+};
+const LEN = { visa:16, mastercard:16, amex:15, discover:16, jcb:16 };
+const FIRST = ["Andi","Budi","Citra","Dewi","Eko","Fajar","Gilang","Hendra","Indra","Joko","Kurnia","Lestari","Maya","Nanda","Oki","Putri","Rizky","Sari","Taufik","Ulya","Vina","Wawan","Yoga","Zaki","Kevin","Brandon","Michael","Jessica","Emily","Daniel","Ryan","Sarah","Amanda","Ayu","Bayu"];
+const LAST = ["Santoso","Wijaya","Pratama","Kusuma","Saputra","Hidayat","Nugroho","Setiawan","Firmansyah","Rahman","Putra","Lestari","Purnama","Hakim","Siregar","Ginting","Simanjuntak","Sitorus","Smith","Johnson","Brown","Miller","Wilson","Taylor","Anderson"];
+const STREETS = ["Jl. Merdeka","Jl. Sudirman","Jl. Gatot Subroto","Jl. Diponegoro","Jl. Ahmad Yani","Jl. Thamrin","Jl. Hayam Wuruk","Jl. Cendrawasih","Jl. Braga","Jl. Malioboro","Jl. Asia Afrika","Jl. Pemuda"];
+const CITIES = [["Jakarta","DKI Jakarta","10110"],["Jakarta Selatan","DKI Jakarta","12190"],["Bandung","Jawa Barat","40111"],["Surabaya","Jawa Timur","60111"],["Medan","Sumatera Utara","20111"],["Semarang","Jawa Tengah","50111"],["Makassar","Sulawesi Selatan","90111"],["Denpasar","Bali","80111"],["Yogyakarta","DI Yogyakarta","55211"],["Palembang","Sumatera Selatan","30111"]];
+
+const rnd = n => Math.floor(Math.random()*n);
+const pick = a => a[rnd(a.length)];
+const digits = n => Array.from({length:n}, () => rnd(10)).join("");
+
+function luhnCheck(partial){
+  let sum = 0;
+  for (let i = 0; i < partial.length; i++){
+    let d = parseInt(partial[partial.length-1-i], 10);
+    if (i % 2 === 0){ d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return (10 - (sum % 10)) % 10;
+}
+
+function detectType(num){
+  if (num.startsWith("4")) return "visa";
+  const p2 = num.slice(0,2), p4 = num.slice(0,4);
+  if (p2 === "34" || p2 === "37") return "amex";
+  if (["51","52","53","54","55"].includes(p2)) return "mastercard";
+  if (p4.length === 4 && +p4 >= 2221 && +p4 <= 2720) return "mastercard";
+  if (num.startsWith("6011") || num.startsWith("65") || num.startsWith("644")) return "discover";
+  if (p4.length === 4 && +p4 >= 3528 && +p4 <= 3589) return "jcb";
+  return "unknown";
+}
+
+function genOne(typeOpt, customBin){
+  let type = typeOpt;
+  if (customBin){
+    const t = detectType(customBin);
+    type = t === "unknown" ? "visa" : t;
+  }
+  if (!type || type === "all") type = pick(Object.keys(BINS));
+  const len = LEN[type] || 16;
+  const prefix = customBin || pick(BINS[type]);
+  const bodyLen = Math.max(1, len - prefix.length - 1);
+  const body = prefix + digits(bodyLen);
+  const number = body + luhnCheck(body);
+  const mm = String(1 + rnd(12)).padStart(2,"0");
+  const yy = String(27 + rnd(7));
+  const cvv = digits(type === "amex" ? 4 : 3);
+  const name = pick(FIRST) + " " + pick(LAST);
+  const [city, state, zip] = pick(CITIES);
+  const address = pick(STREETS) + " No. " + (1 + rnd(250)) + ", " + city + ", " + state + " " + zip;
+  return { type, number, exp: mm+"/"+yy, cvv, name, address, city, state, zip, country:"ID" };
+}
+
+const $ = id => document.getElementById(id);
+const out = $("out"), stat = $("stat");
+
+function render(){
+  const count = Math.max(1, Math.min(500, parseInt($("count").value, 10) || 10));
+  const type = $("type").value;
+  const customBin = $("bin").value.trim().replace(/\D/g, "") || null;
+  const format = $("format").value;
+  const cards = Array.from({length: count}, () => genOne(type, customBin));
+
+  let text;
+  if (format === "json"){
+    text = JSON.stringify(cards, null, 2);
+  } else if (format === "csv"){
+    const cols = ["type","number","exp","cvv","name","address","city","state","zip","country"];
+    const rows = [cols.join(",")];
+    for (const c of cards) rows.push(cols.map(k => String(c[k])).join(","));
+    text = rows.join("\n");
+  } else {
+    text = cards.map(c =>
+      `${c.number} | ${c.exp} | ${c.cvv} | ${c.name} | ${c.address}`
+    ).join("\n");
+  }
+  out.value = text;
+  stat.textContent = `Generated ${cards.length} kartu (${format.toUpperCase()}) — semua lolos Luhn.`;
+}
+
+$("gen").onclick = render;
+
+$("copy").onclick = async () => {
+  if (!out.value.trim()) return;
+  try { await navigator.clipboard.writeText(out.value); }
+  catch(e) { out.select(); document.execCommand("copy"); }
+  const t = $("toast"); t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1200);
+};
+
+$("clear").onclick = () => { out.value = ""; stat.textContent = "Belum ada data."; };
+
+render();
+</script>
+</body>
+</html>
